@@ -60,10 +60,13 @@ parkwise/
 
 7. Open `http://127.0.0.1:5000/api/health`. Expected response: `{"success": true, "database": "connected"}`. Then open `http://127.0.0.1:5000`.
 
+For an existing legacy six-table database, back it up and run `python migrate.py` before starting Flask. The migration adds EV/active flags, keeps booking history, and retires the legacy City Parking bike bays C4/C5 from slot search.
+
 ## Test routes without the browser
 
 - Health: `GET http://127.0.0.1:5000/api/health`
 - Slots: `GET /api/slots?location=VIT%20Parking&vehicle_type=car&booking_date=2026-10-20&start_time=10:00&duration_hours=2`
+- EV charging bays: `GET /api/slots?vehicle_type=ev`
 - Booking history: `GET /api/bookings?user_id=1&status=all`
 - Dashboard: `GET /api/stats`
 
@@ -81,7 +84,7 @@ These tests mock database functions and do not replace end-to-end testing agains
 
 ## Demo data
 
-The SQL seed creates sample users, vehicles, lots, zones, 13 slots, amenities and booking/payment history. No sign-in is required: the frontend and API use demo user ID `1` for bookings. This is a local classroom demonstration configuration, not production authentication; bookings are not private to individual visitors.
+The SQL seed creates sample users, vehicles, lots, zones, 12 spaces (4 standard car, 4 bike and 4 EV charging bays), amenities and booking/payment history. No sign-in is required: the frontend and API use demo user ID `1` for bookings. This is a local classroom demonstration configuration, not production authentication; bookings are not private to individual visitors.
 
 Payment methods are simulated; the application does not process real UPI, card or cash transactions. The demo UPI ID is illustrative only. The hero parking strip is a visual interaction demo; the main map, slot cards and booking history are driven by the Flask/MySQL API.
 

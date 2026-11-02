@@ -81,6 +81,10 @@ def migrate():
             "price_per_hour",
             "DECIMAL(8,2) NULL",
         )
+        _ensure_column(cursor, "parking_slots", "is_ev", "BOOLEAN NOT NULL DEFAULT FALSE")
+        _ensure_column(
+            cursor, "parking_slots", "is_active", "BOOLEAN NOT NULL DEFAULT TRUE"
+        )
         _ensure_column(cursor, "payments", "payment_reference", "VARCHAR(100) NULL")
 
         # Only fill missing zone labels; never overwrite a user's existing assignment.
@@ -103,6 +107,44 @@ def migrate():
                WHERE price_per_hour IS NULL OR price_per_hour<=0"""
         )
         cursor.execute(
+            """UPDATE parking_slots s
+               JOIN parking_lots l ON l.lot_id=s.lot_id
+               SET s.is_ev=TRUE
+               WHERE l.lot_name='City Parking'
+                 AND s.slot_type='car'
+                 AND UPPER(s.slot_number) IN ('C1','C2','C3')"""
+        )
+        cursor.execute(
+            """UPDATE parking_slots s
+               JOIN parking_lots l ON l.lot_id=s.lot_id
+               SET s.is_active=FALSE
+               WHERE l.lot_name='City Parking'
+                 AND s.slot_type='bike'
+                 AND UPPER(s.slot_number) IN ('C4','C5')"""
+        )
+
+        cursor.execute(
+            """SELECT lot_id FROM parking_lots
+               WHERE lot_name='City Parking'"""
+        )
+        city_lot = cursor.fetchone()
+        if city_lot is None:
+            raise RuntimeError("The City Parking lot is required to configure EV bays.")
+        cursor.execute(
+            """SELECT slot_id FROM parking_slots
+               WHERE lot_id=%s AND slot_number='EV4'""",
+            (city_lot["lot_id"],),
+        )
+        if cursor.fetchone() is None:
+            cursor.execute(
+                """INSERT INTO parking_slots
+                       (lot_id, slot_number, slot_type, status, zone_name,
+                        price_per_hour, is_ev, is_active)
+                   VALUES (%s, 'EV4', 'car', 'available', 'Zone C',
+                           55.00, TRUE, TRUE)""",
+                (city_lot["lot_id"],),
+            )
+        cursor.execute(
             "ALTER TABLE parking_slots MODIFY COLUMN price_per_hour DECIMAL(8,2) NOT NULL"
         )
         _extend_payment_status_enum(cursor)
@@ -122,7 +164,7 @@ def migrate():
                ) ENGINE=InnoDB"""
         )
         connection.commit()
-        print("Migration complete. Existing user, lot, slot, booking, and payment rows were preserved.")
+        print("Migration complete. Existing rows were preserved; legacy bike spaces C4/C5 are inactive.")
     except Exception:
         connection.rollback()
         raise

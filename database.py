@@ -18,7 +18,7 @@ except ImportError:
 IST = timezone(timedelta(hours=5, minutes=30))
 GST_RATE = Decimal('0.05')
 PAYMENT_METHODS = {'cash', 'card', 'upi'}
-VEHICLE_TYPES = {'car', 'bike'}
+VEHICLE_TYPES = {'car', 'bike', 'ev'}
 MIN_MINUTES = 15
 MAX_MINUTES = 24 * 60
 MAX_DAYS_AHEAD = 90
@@ -219,7 +219,7 @@ def sync_slot_statuses(cur):
 
 def list_slots(lot_name=None, vehicle_type=None, start=None, end=None, zone=None, zone_id=None):
     if vehicle_type is not None and vehicle_type not in VEHICLE_TYPES:
-        raise BookingError("vehicle_type must be 'car' or 'bike'")
+        raise BookingError("vehicle_type must be 'car', 'bike' or 'ev'")
 
     # Validate zone parameter if supplied
     normalized_zone = None
@@ -246,29 +246,39 @@ def list_slots(lot_name=None, vehicle_type=None, start=None, end=None, zone=None
     if end <= start:
         raise BookingError('End time must be after start time')
 
-    # A per-slot rate was added by the safe migration; retain legacy defaults
-    # until that optional column has been migrated.
-    sql = '''SELECT s.slot_id, s.slot_number, s.slot_type, s.status AS stored_status,
-                    s.zone_name, l.lot_id, l.lot_name, l.location AS address,
-                    l.opening_time, l.closing_time, {price_column}
-             FROM parking_slots s JOIN parking_lots l ON l.lot_id=s.lot_id
-             WHERE 1=1'''
     params = []
-    if lot_name:
-        sql += ' AND l.lot_name=%s'
-        params.append(lot_name)
-    if vehicle_type:
-        sql += ' AND s.slot_type=%s'
-        params.append(vehicle_type)
-    sql += ' ORDER BY l.lot_id, s.slot_number'
-
     with read_cursor() as cur:
+        has_ev_column = _has_column(cur, 'parking_slots', 'is_ev')
+        has_active_column = _has_column(cur, 'parking_slots', 'is_active')
         price_column = (
             's.price_per_hour'
             if _has_column(cur, 'parking_slots', 'price_per_hour')
             else 'NULL AS price_per_hour'
         )
-        sql = sql.format(price_column=price_column)
+        is_ev_column = 's.is_ev' if has_ev_column else '0 AS is_ev'
+        is_active_column = 's.is_active' if has_active_column else '1 AS is_active'
+        sql = f'''SELECT s.slot_id, s.slot_number, s.slot_type, s.status AS stored_status,
+                         s.zone_name, l.lot_id, l.lot_name, l.location AS address,
+                         l.opening_time, l.closing_time, {price_column},
+                         {is_ev_column}, {is_active_column}
+                  FROM parking_slots s JOIN parking_lots l ON l.lot_id=s.lot_id
+                  WHERE 1=1'''
+        if has_active_column:
+            sql += ' AND s.is_active=1'
+        if lot_name:
+            sql += ' AND l.lot_name=%s'
+            params.append(lot_name)
+        if vehicle_type == 'ev':
+            if not has_ev_column:
+                raise BookingError('Run the database migration to enable EV bays', 503)
+            sql += ' AND s.is_ev=1'
+        elif vehicle_type:
+            sql += ' AND s.slot_type=%s'
+            params.append(vehicle_type)
+            if has_ev_column and vehicle_type == 'car':
+                sql += ' AND s.is_ev=0'
+        sql += ' ORDER BY l.lot_id, s.slot_number'
+
         # Keep slots status in sync with active bookings
         sync_slot_statuses(cur)
         cur.execute(sql, tuple(params))
@@ -312,8 +322,8 @@ def list_slots(lot_name=None, vehicle_type=None, start=None, end=None, zone=None
             'lot_id': r['lot_id'],
             'lot_name': r['lot_name'],
             'address': r['address'],
-            'amenities': [],
-            'is_ev': False,
+            'amenities': ['EV Fast Charger'] if r['is_ev'] else [],
+            'is_ev': bool(r['is_ev']),
         })
     return result
 
@@ -461,13 +471,21 @@ def create_booking(user_id, vehicle_number, slot_id, start_ts, minutes, payment_
 
     try:
         with transaction() as cur:
+            is_active_column = (
+                'is_active'
+                if _has_column(cur, 'parking_slots', 'is_active')
+                else '1 AS is_active'
+            )
             cur.execute(
-                'SELECT slot_id, slot_type, lot_id FROM parking_slots WHERE slot_id=%s FOR UPDATE',
+                f'SELECT slot_id, slot_type, lot_id, {is_active_column} '
+                'FROM parking_slots WHERE slot_id=%s FOR UPDATE',
                 (slot_id,),
             )
             slot = cur.fetchone()
             if not slot:
                 raise NotFound('Slot not found')
+            if not slot['is_active']:
+                raise NotFound('This parking slot is no longer active')
 
             cur.execute(
                 'SELECT opening_time, closing_time FROM parking_lots WHERE lot_id=%s',
@@ -689,14 +707,17 @@ def get_stats():
     now = now_ist()
     complete_expired_bookings()
     with read_cursor() as cur:
+        has_active_column = _has_column(cur, 'parking_slots', 'is_active')
+        has_ev_column = _has_column(cur, 'parking_slots', 'is_ev')
+        active_filter = ' AND s.is_active=1' if has_active_column else ''
         sync_slot_statuses(cur)
         # Lot stats
-        cur.execute('''SELECT l.lot_id, l.lot_name, COUNT(s.slot_id) AS total_slots,
+        cur.execute(f'''SELECT l.lot_id, l.lot_name, COUNT(s.slot_id) AS total_slots,
                               SUM(CASE WHEN s.slot_id IN (
                                   SELECT slot_id FROM bookings WHERE status='booked'
                               ) THEN 1 ELSE 0 END) AS occupied_slots
                        FROM parking_lots l
-                       LEFT JOIN parking_slots s ON s.lot_id=l.lot_id
+                       LEFT JOIN parking_slots s ON s.lot_id=l.lot_id{active_filter}
                        GROUP BY l.lot_id, l.lot_name ORDER BY l.lot_id''')
         lots = []
         for r in cur.fetchall():
@@ -714,7 +735,10 @@ def get_stats():
         # Zone stats aggregated cleanly in Python (immune to only_full_group_by)
         cur.execute("SELECT DISTINCT slot_id FROM bookings WHERE status='booked'")
         reserved_slot_ids = {row['slot_id'] for row in cur.fetchall()}
-        cur.execute("SELECT slot_id, lot_id, slot_number, zone_name FROM parking_slots")
+        cur.execute(
+            "SELECT slot_id, lot_id, slot_number, zone_name FROM parking_slots s"
+            + (f" WHERE s.is_active=1" if has_active_column else "")
+        )
         all_slots_list = cur.fetchall()
         zone_map_data = {
             'Zone A': {'zone_name': 'Zone A', 'total_slots': 0, 'occupied_slots': 0},
@@ -741,9 +765,14 @@ def get_stats():
                 'occupancy_pct': round(100.0 * zocc / ztotal, 1) if ztotal > 0 else 0.0
             })
 
-        # The six-table database has no amenity relationship to verify EV
-        # charging, so do not infer EV equipment from a zone or slot number.
-        ev_slots = 0
+        if has_ev_column:
+            cur.execute(
+                "SELECT COUNT(*) AS ev_slots FROM parking_slots s WHERE s.is_ev=1"
+                + (f" AND s.is_active=1" if has_active_column else "")
+            )
+            ev_slots = int(cur.fetchone()['ev_slots'])
+        else:
+            ev_slots = 0
 
         # Revenue for last 7 days
         cur.execute("""

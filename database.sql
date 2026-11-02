@@ -64,6 +64,8 @@ CREATE TABLE parking_slots (
     zone_id         INT NOT NULL,
     slot_number     VARCHAR(20) NOT NULL,
     slot_type       ENUM('car','bike') NOT NULL,
+    is_ev           BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
     price_per_hour  DECIMAL(6,2) NOT NULL,
     CONSTRAINT fk_slots_zone FOREIGN KEY (zone_id) REFERENCES zones(zone_id),
     CONSTRAINT uq_slot_per_zone UNIQUE (zone_id, slot_number),
@@ -161,21 +163,21 @@ INSERT INTO zones (lot_id, zone_name) VALUES
 (2, 'Zone C (Express P1)'),     -- zone_id 3
 (2, 'Zone D (Bike Bay)');       -- zone_id 4
 
--- slot_id is assigned 1..13 in this order
-INSERT INTO parking_slots (zone_id, slot_number, slot_type, price_per_hour) VALUES
-(1, 'A1', 'car',  30.00),   --  1
-(1, 'A2', 'car',  30.00),   --  2
-(1, 'A3', 'car',  30.00),   --  3
-(1, 'A4', 'car',  35.00),   --  4
-(2, 'B1', 'bike', 15.00),   --  5
-(2, 'B2', 'bike', 15.00),   --  6
-(2, 'B3', 'bike', 15.00),   --  7
-(2, 'B4', 'bike', 15.00),   --  8
-(3, 'C1', 'car',  50.00),   --  9
-(3, 'C2', 'car',  50.00),   -- 10
-(3, 'C3', 'car',  50.00),   -- 11
-(4, 'C4', 'bike', 20.00),   -- 12
-(4, 'C5', 'bike', 20.00);   -- 13
+-- Four standard car bays, four bike bays, and four EV charging bays.
+-- slot_id is assigned 1..12 in this order.
+INSERT INTO parking_slots (zone_id, slot_number, slot_type, is_ev, price_per_hour) VALUES
+(1, 'A1', 'car',  FALSE, 30.00),   --  1
+(1, 'A2', 'car',  FALSE, 30.00),   --  2
+(1, 'A3', 'car',  FALSE, 30.00),   --  3
+(1, 'A4', 'car',  FALSE, 35.00),   --  4
+(2, 'B1', 'bike', FALSE, 15.00),   --  5
+(2, 'B2', 'bike', FALSE, 15.00),   --  6
+(2, 'B3', 'bike', FALSE, 15.00),   --  7
+(2, 'B4', 'bike', FALSE, 15.00),   --  8
+(3, 'C1', 'car',  TRUE,  55.00),   --  9, EV
+(3, 'C2', 'car',  TRUE,  55.00),   -- 10, EV
+(3, 'C3', 'car',  TRUE,  55.00),   -- 11, EV
+(3, 'C4', 'car',  TRUE,  55.00);   -- 12, EV
 
 INSERT INTO amenities (name) VALUES
 ('EV Fast Charger'),   -- 1
@@ -189,19 +191,18 @@ INSERT INTO amenities (name) VALUES
 ('Near Exit');         -- 9
 
 INSERT INTO slot_amenities (slot_id, amenity_id) VALUES
-(1, 1), (1, 3), (1, 4),
+(1, 3), (1, 4),
 (2, 5), (2, 4),
 (3, 6), (3, 4),
-(4, 1), (4, 4),
+(4, 4),
 (5, 7), (5, 3),
 (6, 3),
 (7, 3),
 (8, 3),
-(9, 8), (9, 2),
-(10, 9), (10, 3),
-(11, 6),
-(12, 3),
-(13, 3);
+(9, 1), (9, 3), (9, 4),
+(10, 1), (10, 3), (10, 4),
+(11, 1), (11, 3), (11, 4),
+(12, 1), (12, 3), (12, 4);
 
 -- Amount rule: base = price_per_hour x hours, GST = 5% of base, total = base + GST
 INSERT INTO bookings

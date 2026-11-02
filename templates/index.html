@@ -83,22 +83,22 @@
                 <div class="stat-card">
                     <div class="stat-icon"><i class="fa-solid fa-circle-check"></i></div>
                     <div class="stat-info">
-                        <span class="stat-value" id="statFreeSlots">8</span>
+                        <span class="stat-value" id="statFreeSlots">9</span>
                         <span class="stat-label">Available Slots</span>
                     </div>
                 </div>
                 <div class="stat-card">
                     <div class="stat-icon"><i class="fa-solid fa-gauge-high"></i></div>
                     <div class="stat-info">
-                        <span class="stat-value" id="statOccupancy">38%</span>
+                        <span class="stat-value" id="statOccupancy">25%</span>
                         <span class="stat-label">Occupancy Rate</span>
                     </div>
                 </div>
                 <div class="stat-card">
                     <div class="stat-icon"><i class="fa-solid fa-charging-station text-amber"></i></div>
                     <div class="stat-info">
-                        <span class="stat-value" id="statEvBays">0 EV</span>
-                        <span class="stat-label">EV-enabled bays</span>
+                        <span class="stat-value" id="statEvBays">4 EV</span>
+                        <span class="stat-label">EV charging bays</span>
                     </div>
                 </div>
                 <div class="stat-card">
@@ -119,14 +119,18 @@
             </div>
             <div class="lot" id="heroInteractiveLot" aria-label="Interactive demo lot">
                 <!-- Bays injected or hydrated via script for interactivity -->
-                <div class="bay occupied" data-bay="1"><span class="car car--silver"></span><span class="bay-num">P1</span></div>
-                <div class="bay empty" data-bay="2" title="Click to park here!"><span class="bay-p">P</span><span class="bay-num">P2</span></div>
-                <div class="bay occupied" data-bay="3"><span class="car car--charcoal"></span><span class="bay-num">P3</span></div>
-                <div class="bay bay--open occupied" data-bay="4"><span class="car car--amber"></span><span class="bay-num">P4</span></div>
-                <div class="bay occupied" data-bay="5"><span class="car car--sky"></span><span class="bay-num">P5</span></div>
-                <div class="bay occupied" data-bay="6"><span class="car car--bike"></span><span class="bay-num">P6</span></div>
-                <div class="bay empty" data-bay="7" title="Click to park here!"><span class="bay-p">P</span><span class="bay-num">P7</span></div>
-                <div class="bay occupied" data-bay="8"><span class="car car--white"></span><span class="bay-num">P8</span></div>
+                <div class="bay occupied" data-bay="1"><span class="car car--silver"></span><span class="bay-num">CAR 1</span></div>
+                <div class="bay empty" data-bay="2" title="Click to park here!"><span class="bay-p">P</span><span class="bay-num">CAR 2</span></div>
+                <div class="bay occupied" data-bay="3"><span class="car car--charcoal"></span><span class="bay-num">CAR 3</span></div>
+                <div class="bay empty" data-bay="4" title="Click to park here!"><span class="bay-p">P</span><span class="bay-num">CAR 4</span></div>
+                <div class="bay occupied" data-bay="5"><span class="car car--bike"></span><span class="bay-num">BIKE 1</span></div>
+                <div class="bay empty" data-bay="6" title="Click to park here!"><span class="bay-p">P</span><span class="bay-num">BIKE 2</span></div>
+                <div class="bay occupied" data-bay="7"><span class="car car--bike"></span><span class="bay-num">BIKE 3</span></div>
+                <div class="bay empty" data-bay="8" title="Click to park here!"><span class="bay-p">P</span><span class="bay-num">BIKE 4</span></div>
+                <div class="bay occupied" data-bay="9"><span class="car car--silver"></span><span class="bay-num">EV 1</span></div>
+                <div class="bay empty" data-bay="10" title="Click to park here!"><span class="bay-p">P</span><span class="bay-num">EV 2</span></div>
+                <div class="bay occupied" data-bay="11"><span class="car car--sky"></span><span class="bay-num">EV 3</span></div>
+                <div class="bay empty" data-bay="12" title="Click to park here!"><span class="bay-p">P</span><span class="bay-num">EV 4</span></div>
             </div>
         </div>
     </section>
@@ -208,11 +212,12 @@
             </div>
 
             <div class="form-group">
-                <label for="vehicleType"><i class="fa-solid fa-car"></i> Vehicle Type</label>
+                <label for="vehicleType"><i class="fa-solid fa-car"></i> Parking Space Type</label>
                 <select id="vehicleType">
-                    <option value="all" selected>All Vehicles</option>
-                    <option value="car">🚗 Four Wheeler / Car</option>
-                    <option value="bike">🏍️ Two Wheeler / Bike</option>
+                    <option value="all" selected>All Spaces</option>
+                    <option value="car">🚗 Car Parking</option>
+                    <option value="bike">🏍️ Bike Parking</option>
+                    <option value="ev">⚡ EV Charging Bay</option>
                 </select>
             </div>
 

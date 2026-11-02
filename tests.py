@@ -61,6 +61,13 @@ class ParkWiseRouteTests(unittest.TestCase):
         self.assertEqual(response.get_json()["slots"], [])
         list_slots.assert_called_once()
 
+    @patch("app.database.list_slots", return_value=[])
+    def test_ev_slots_endpoint_filter(self, list_slots):
+        response = self.client.get("/api/slots?vehicle_type=ev")
+        self.assertEqual(response.status_code, 200)
+        list_slots.assert_called_once()
+        self.assertEqual(list_slots.call_args.kwargs["vehicle_type"], "ev")
+
     def test_booking_requires_slot_id(self):
         response = self.client.post("/api/book", json={"vehicle_number": "MH12AB1234"})
         self.assertEqual(response.status_code, 400)
@@ -144,11 +151,13 @@ class ParkWiseRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.get_json()["bookings"]), 1)
 
-    @patch("app.database.get_stats", return_value={"total_slots": 8, "occupied_slots": 2, "available_slots": 6, "occupancy_pct": 25.0})
+    @patch("app.database.get_stats", return_value={"total_slots": 12, "occupied_slots": 3, "available_slots": 9, "occupancy_pct": 25.0, "ev_slots": 4})
     def test_stats_endpoint(self, get_st):
         response = self.client.get("/api/stats")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["occupancy_pct"], 25.0)
+        self.assertEqual(response.get_json()["total_slots"], 12)
+        self.assertEqual(response.get_json()["ev_slots"], 4)
 
 
 if __name__ == "__main__":
