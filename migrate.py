@@ -122,6 +122,14 @@ def migrate():
                  AND s.slot_type='bike'
                  AND UPPER(s.slot_number) IN ('C4','C5')"""
         )
+        cursor.execute(
+            """UPDATE parking_slots s
+               JOIN parking_lots l ON l.lot_id=s.lot_id
+               SET s.slot_number=CONCAT('OLD', s.slot_id)
+               WHERE l.lot_name='City Parking'
+                 AND s.slot_type='bike'
+                 AND UPPER(s.slot_number) IN ('C4','C5')"""
+        )
 
         cursor.execute(
             """SELECT lot_id FROM parking_lots
@@ -132,7 +140,7 @@ def migrate():
             raise RuntimeError("The City Parking lot is required to configure EV bays.")
         cursor.execute(
             """SELECT slot_id FROM parking_slots
-               WHERE lot_id=%s AND slot_number='EV4'""",
+               WHERE lot_id=%s AND slot_number='C4'""",
             (city_lot["lot_id"],),
         )
         if cursor.fetchone() is None:
@@ -140,10 +148,37 @@ def migrate():
                 """INSERT INTO parking_slots
                        (lot_id, slot_number, slot_type, status, zone_name,
                         price_per_hour, is_ev, is_active)
-                   VALUES (%s, 'EV4', 'car', 'available', 'Zone C',
+                   VALUES (%s, 'C4', 'car', 'available', 'Zone C',
                            55.00, TRUE, TRUE)""",
                 (city_lot["lot_id"],),
             )
+
+        cursor.execute(
+            """SELECT slot_id, slot_type, is_ev FROM parking_slots
+               WHERE is_active=TRUE ORDER BY slot_id"""
+        )
+        categories = {"car": [], "bike": [], "ev": []}
+        for slot in cursor.fetchall():
+            category = "ev" if slot["is_ev"] else slot["slot_type"]
+            categories[category].append(slot["slot_id"])
+        if any(len(slot_ids) != 4 for slot_ids in categories.values()):
+            counts = {category: len(slot_ids) for category, slot_ids in categories.items()}
+            raise RuntimeError(f"Expected 4 car, 4 bike and 4 EV bays before renumbering; found {counts}.")
+
+        # Rename through temporary unique values so existing per-lot unique keys never collide.
+        all_slot_ids = [slot_id for slot_ids in categories.values() for slot_id in slot_ids]
+        for slot_id in all_slot_ids:
+            cursor.execute(
+                "UPDATE parking_slots SET slot_number=%s WHERE slot_id=%s",
+                (f"__TMP{slot_id}", slot_id),
+            )
+        for category, prefix in (("car", "A"), ("bike", "B"), ("ev", "C")):
+            for number, slot_id in enumerate(categories[category], start=1):
+                cursor.execute(
+                    "UPDATE parking_slots SET slot_number=%s WHERE slot_id=%s",
+                    (f"{prefix}{number}", slot_id),
+                )
+
         cursor.execute(
             "ALTER TABLE parking_slots MODIFY COLUMN price_per_hour DECIMAL(8,2) NOT NULL"
         )

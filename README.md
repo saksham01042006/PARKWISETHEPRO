@@ -84,7 +84,7 @@ These tests mock database functions and do not replace end-to-end testing agains
 
 ## Demo data
 
-The SQL seed creates sample users, vehicles, lots, zones, 12 spaces (4 standard car, 4 bike and 4 EV charging bays), amenities and booking/payment history. No sign-in is required: the frontend and API use demo user ID `1` for bookings. This is a local classroom demonstration configuration, not production authentication; bookings are not private to individual visitors.
+The SQL seed creates sample users, vehicles, lots, zones, 12 spaces (A1–A4 standard cars, B1–B4 bikes and C1–C4 EV charging bays), amenities and booking/payment history. Slot numbers are unique across both lots. No sign-in is required: the frontend and API use demo user ID `1` for bookings. This is a local classroom demonstration configuration, not production authentication; bookings are not private to individual visitors.
 
 Payment methods are simulated; the application does not process real UPI, card or cash transactions. The demo UPI ID is illustrative only. The hero parking strip is a visual interaction demo; the main map, slot cards and booking history are driven by the Flask/MySQL API.
 
