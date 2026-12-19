@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ParkWise | SQL Monitor</title>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='parkwise-vitone-20261219-r8') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='sql_monitor.css', v='1') }}">
+</head>
+<body class="sql-monitor-page">
+  <header class="admin-topbar">
+    <a class="admin-brand" href="{{ url_for('admin_dashboard') }}"><span class="logo-mark"><i class="fa-solid fa-square-parking"></i></span> Park<span class="text-amber">Wise</span> <small>ADMIN</small></a>
+    <nav class="sql-monitor-nav" aria-label="Administrator navigation">
+      <a href="{{ url_for('admin_dashboard') }}"><i class="fa-solid fa-arrow-left"></i> Database overview</a>
+      <span>Hi, {{ current_user }}</span>
+      <form action="{{ url_for('logout') }}" method="post"><button type="submit" aria-label="Sign out"><i class="fa-solid fa-right-from-bracket"></i></button></form>
+    </nav>
+  </header>
+
+  <main class="sql-monitor-main">
+    <div class="sql-monitor-heading">
+      <div>
+        <div class="admin-eyebrow"><i class="fa-solid fa-terminal"></i> ADMINISTRATOR CONSOLE</div>
+        <h1>SQL Monitor</h1>
+        <p>Live, redacted SQL statements executed through ParkWise's MySQL data layer.</p>
+      </div>
+      <div class="sql-monitor-actions">
+        <label class="sql-auto-refresh"><input id="autoRefresh" type="checkbox" checked> Auto-refresh (2s)</label>
+        <button id="refreshLogs" class="sql-action-button" type="button"><i class="fa-solid fa-rotate"></i> Refresh</button>
+        <button id="clearLogs" class="sql-action-button danger" type="button"><i class="fa-solid fa-trash-can"></i> Clear logs</button>
+      </div>
+    </div>
+
+    <div id="monitorMessage" class="sql-monitor-message" role="status" aria-live="polite"></div>
+
+    <section class="sql-stats-grid" aria-label="SQL query totals">
+      <article><span>Total queries</span><strong id="statTotal">0</strong></article>
+      <article><span>SELECT</span><strong id="statSelect">0</strong></article>
+      <article><span>INSERT</span><strong id="statInsert">0</strong></article>
+      <article><span>UPDATE</span><strong id="statUpdate">0</strong></article>
+      <article><span>DELETE</span><strong id="statDelete">0</strong></article>
+      <article class="success"><span>Successful</span><strong id="statSuccess">0</strong></article>
+      <article class="failed"><span>Failed</span><strong id="statFailed">0</strong></article>
+    </section>
+
+    <section class="sql-monitor-panel">
+      <div class="sql-monitor-filters">
+        <label>Query type
+          <select id="typeFilter">
+            <option value="all">All types</option>
+            <option value="SELECT">SELECT</option>
+            <option value="INSERT">INSERT</option>
+            <option value="UPDATE">UPDATE</option>
+            <option value="DELETE">DELETE</option>
+            <option value="OTHER">Other</option>
+          </select>
+        </label>
+        <label>Status
+          <select id="statusFilter">
+            <option value="all">All statuses</option>
+            <option value="SUCCESS">Successful</option>
+            <option value="FAILED">Failed</option>
+          </select>
+        </label>
+        <label class="sql-search">Search
+          <input id="searchFilter" type="search" maxlength="120" placeholder="Search query or route">
+        </label>
+      </div>
+      <div class="sql-feed-meta">
+        <strong>Query history <span id="visibleCount">0</span></strong>
+        <span id="lastUpdated">Waiting for queries</span>
+      </div>
+      <div id="sqlFeed" class="sql-feed" aria-live="polite">
+        <p class="sql-empty">Loading query history…</p>
+      </div>
+      <p class="sql-retention-note">The feed retains up to 500 entries in application memory and is cleared when the server restarts. Bound values and inline literals are redacted.</p>
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='sql_monitor.js', v='1') }}" defer></script>
+</body>
+</html>

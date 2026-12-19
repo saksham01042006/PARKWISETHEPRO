@@ -26,6 +26,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 
 import database
+import sql_logger
 from database import BookingError
 
 app = Flask(__name__)
@@ -184,6 +185,34 @@ def admin_dashboard():
     if session.get("role") != "admin":
         return redirect(url_for("login_page"))
     return render_template("admin.html", current_user=session.get("name"))
+
+
+@app.route("/admin/sql-monitor")
+def admin_sql_monitor():
+    if not session.get("user_id"):
+        return redirect(url_for("admin_login_page"))
+    if session.get("role") != "admin":
+        return redirect(url_for("login_page"))
+    return render_template("sql_monitor.html", current_user=session.get("name"))
+
+
+@app.route("/api/admin/sql-logs")
+@admin_required
+def admin_sql_logs():
+    logs, stats = sql_logger.get_logs(
+        query_type=request.args.get("type", "all"),
+        status=request.args.get("status", "all"),
+        search=request.args.get("search", ""),
+        limit=request.args.get("limit", 150),
+    )
+    return jsonify({"success": True, "logs": logs, "stats": stats})
+
+
+@app.route("/api/admin/sql-logs/clear", methods=["POST"])
+@admin_required
+def clear_admin_sql_logs():
+    sql_logger.clear_logs()
+    return jsonify({"success": True, "message": "SQL query logs cleared."})
 
 
 @app.route("/api/admin/tables/<table_name>")

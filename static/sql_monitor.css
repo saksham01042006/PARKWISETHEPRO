@@ -1,0 +1,61 @@
+.sql-monitor-page { min-height:100vh; background:var(--concrete); }
+.sql-monitor-nav { display:flex; align-items:center; gap:18px; color:#fff; font-size:.84rem; font-weight:700; }
+.sql-monitor-nav a { color:#fff; }
+.sql-monitor-nav a:hover { color:var(--amber); }
+.sql-monitor-nav form { margin:0; }
+.sql-monitor-nav button { border:0; border-radius:8px; padding:9px 11px; background:rgba(255,255,255,.12); color:#fff; cursor:pointer; }
+.sql-monitor-main { max-width:1400px; margin:0 auto; padding:34px 24px 60px; }
+.sql-monitor-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; margin-bottom:22px; }
+.sql-monitor-heading h1 { margin:8px 0; font-size:clamp(2.2rem,4vw,3rem); color:var(--ink); }
+.sql-monitor-heading p { color:var(--muted); }
+.sql-monitor-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+.sql-auto-refresh { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:.82rem; font-weight:700; }
+.sql-auto-refresh input { accent-color:var(--sign); }
+.sql-action-button { padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--sign); font:700 .82rem var(--body); cursor:pointer; }
+.sql-action-button:hover { border-color:var(--sign); }
+.sql-action-button.danger { color:#b42318; }
+.sql-monitor-message { display:none; margin-bottom:14px; padding:11px 14px; border:1px solid var(--occupied-border); border-radius:9px; background:var(--occupied-bg); color:#991b1b; font-size:.85rem; }
+.sql-monitor-message.visible { display:block; }
+.sql-stats-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:12px; margin-bottom:18px; }
+.sql-stats-grid article { min-width:0; padding:15px; border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow-sm); }
+.sql-stats-grid span { display:block; overflow:hidden; color:var(--muted); font-size:.76rem; font-weight:700; text-overflow:ellipsis; white-space:nowrap; }
+.sql-stats-grid strong { display:block; margin-top:5px; color:var(--sign); font-size:1.55rem; }
+.sql-stats-grid .success strong { color:var(--free); }
+.sql-stats-grid .failed strong { color:var(--occupied); }
+.sql-monitor-panel { overflow:hidden; border:1px solid var(--line); border-radius:14px; background:var(--surface); box-shadow:var(--shadow-sm); }
+.sql-monitor-filters { display:flex; align-items:flex-end; flex-wrap:wrap; gap:12px; padding:16px; border-bottom:1px solid var(--line); }
+.sql-monitor-filters label { display:grid; gap:5px; color:var(--muted); font-size:.74rem; font-weight:700; }
+.sql-monitor-filters select,.sql-monitor-filters input { min-height:38px; min-width:150px; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font:500 .84rem var(--body); }
+.sql-monitor-filters .sql-search { flex:1; min-width:200px; }
+.sql-monitor-filters .sql-search input { width:100%; }
+.sql-feed-meta { display:flex; justify-content:space-between; gap:12px; padding:14px 16px; color:var(--muted); font-size:.8rem; }
+.sql-feed-meta strong { color:var(--ink); }
+.sql-feed { display:grid; gap:10px; padding:0 16px 16px; }
+.sql-entry { min-width:0; padding:13px; border:1px solid var(--line); border-left:4px solid var(--free); border-radius:10px; }
+.sql-entry.failed { border-left-color:var(--occupied); }
+.sql-entry-head { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+.sql-entry-type,.sql-entry-status { padding:3px 8px; border-radius:999px; background:var(--sign-light); color:var(--sign); font-size:.69rem; font-weight:800; }
+.sql-entry-status { background:var(--free-bg); color:#047857; }
+.sql-entry.failed .sql-entry-status { background:var(--occupied-bg); color:#b42318; }
+.sql-entry-meta { color:var(--muted); font-size:.74rem; }
+.sql-entry time { margin-left:auto; color:var(--muted); font:500 .72rem var(--mono); }
+.sql-entry pre { overflow:auto; margin:10px 0 0; padding:11px; border-radius:7px; background:#0b1730; color:#dce7ff; font:500 .78rem/1.5 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; }
+.sql-entry-error { margin:9px 0 0; color:#b42318; font-size:.8rem; overflow-wrap:anywhere; }
+.sql-empty { padding:24px 10px; color:var(--muted); text-align:center; }
+.sql-retention-note { margin:0; padding:0 16px 14px; color:var(--muted); font-size:.73rem; }
+.admin-monitor-link { text-decoration:none; }
+body.dark-mode.sql-monitor-page .sql-monitor-heading h1 { color:#edf2ff; }
+body.dark-mode.sql-monitor-page .sql-monitor-panel,
+body.dark-mode.sql-monitor-page .sql-stats-grid article { background:var(--surface); border-color:var(--line); }
+body.dark-mode.sql-monitor-page .sql-feed-meta strong { color:var(--ink); }
+body.dark-mode.sql-monitor-page .sql-monitor-filters select,
+body.dark-mode.sql-monitor-page .sql-monitor-filters input { background:var(--surface); color:var(--ink); }
+@media(max-width:1000px) { .sql-stats-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media(max-width:700px) {
+  .sql-monitor-heading { align-items:flex-start; flex-direction:column; }
+  .sql-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .sql-monitor-main { padding:24px 14px 42px; }
+  .sql-monitor-nav { gap:10px; }
+  .sql-monitor-nav span { display:none; }
+  .sql-entry time { width:100%; margin-left:0; }
+}

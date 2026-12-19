@@ -9,6 +9,8 @@ import uuid
 import mysql.connector
 from mysql.connector import errors as mysql_errors
 
+import sql_logger
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -65,7 +67,7 @@ def read_cursor():
     conn = mysql.connector.connect(**_db_config())
     cur = None
     try:
-        cur = conn.cursor(dictionary=True, buffered=True)
+        cur = sql_logger.wrap_cursor(conn.cursor(dictionary=True, buffered=True))
         yield cur
         conn.commit()
     except Exception:
@@ -83,7 +85,7 @@ def transaction():
     cur = None
     try:
         conn.start_transaction(isolation_level="READ COMMITTED")
-        cur = conn.cursor(dictionary=True, buffered=True)
+        cur = sql_logger.wrap_cursor(conn.cursor(dictionary=True, buffered=True))
         yield cur
         conn.commit()
     except Exception:
@@ -282,18 +284,12 @@ def list_slots(lot_name=None, vehicle_type=None, start=None, end=None, zone=None
 
     sql = """SELECT s.slot_id, s.slot_number, s.slot_type, s.is_ev, s.is_active,
                     s.price_per_hour, z.zone_id, z.zone_name, l.lot_id, l.lot_name,
-                    l.location AS address, l.opening_time, l.closing_time,
-                    EXISTS (
-                        SELECT 1 FROM bookings b
-                        WHERE b.slot_id = s.slot_id
-                          AND b.status = 'booked'
-                          AND b.start_ts < %s AND b.end_ts > %s
-                    ) AS is_occupied
+                    l.location AS address, l.opening_time, l.closing_time
              FROM parking_slots s
              JOIN zones z ON z.zone_id=s.zone_id
              JOIN parking_lots l ON l.lot_id=z.lot_id
              WHERE s.is_active=1"""
-    params = [end, start]
+    params = []
     if lot_name:
         # Accept the canonical VIT Parking name or its Bibwewadi campus label.
         campus_query = str(lot_name).strip()
@@ -323,22 +319,18 @@ def list_slots(lot_name=None, vehicle_type=None, start=None, end=None, zone=None
     with read_cursor() as cur:
         cur.execute(sql, tuple(params))
         rows = cur.fetchall()
-        slot_ids = [r["slot_id"] for r in rows]
+        cur.execute("SELECT slot_id, start_ts, end_ts FROM bookings WHERE status='booked' AND start_ts < %s AND end_ts > %s", (end, start))
+        busy = {}
+        for b in cur.fetchall():
+            busy.setdefault(b["slot_id"], []).append((b["start_ts"], b["end_ts"]))
+        cur.execute("SELECT sa.slot_id, a.name FROM slot_amenities sa JOIN amenities a ON a.amenity_id=sa.amenity_id")
         amenities_by_slot = {}
-        if slot_ids:
-            placeholders = ",".join(["%s"] * len(slot_ids))
-            cur.execute(
-                "SELECT sa.slot_id, a.name FROM slot_amenities sa "
-                "JOIN amenities a ON a.amenity_id=sa.amenity_id "
-                f"WHERE sa.slot_id IN ({placeholders})",
-                tuple(slot_ids),
-            )
-            for item in cur.fetchall():
-                amenities_by_slot.setdefault(item["slot_id"], []).append(item["name"])
+        for item in cur.fetchall():
+            amenities_by_slot.setdefault(item["slot_id"], []).append(item["name"])
 
     result = []
     for r in rows:
-        occupied = bool(r["is_occupied"])
+        occupied = any(a < end and b > start for a, b in busy.get(r["slot_id"], []))
         within_hours = _within_operating_hours(start, end, r["opening_time"], r["closing_time"])
         available = not occupied and within_hours
         result.append({
@@ -437,8 +429,6 @@ def create_booking(user_id, vehicle_number, slot_id, start_ts, minutes, payment_
             if cur.fetchone():
                 raise SlotTaken("Slot is already booked for the selected time")
             base = _q(_slot_price(slot["slot_type"], slot["price_per_hour"]) * Decimal(minutes) / Decimal(60))
-            # Calculate GST in Python instead of calling a MySQL stored function.
-            # This keeps checkout working even if optional DB routines were not imported.
             gst = _q(base * GST_RATE)
             total = base + gst
             cur.execute("""INSERT INTO bookings (user_id, vehicle_id, slot_id, start_ts, end_ts,

@@ -118,6 +118,12 @@ The included Dockerfile runs Flask through Gunicorn. A deployed instance also ne
 - Main sections now navigate as separate views: Home, Live Lot Map, Find Slot, My Bookings, My History and (for admins) Admin.
 - Set a private `FLASK_SECRET_KEY` in `.env` before using accounts. Do not publish `.env` or real user data.
 
+### SQL Monitor
+
+Administrators can open **SQL Monitor** from the database overview at `/admin`. The monitor observes SQL statements executed through the application's `database.py` cursor contexts, and provides operation counts, success/failure status, timing, timestamps, filtering, search, automatic refresh and clear-log controls. Both the page and its APIs require an administrator session.
+
+Logs are kept in process memory (up to 500 feed entries) and are cleared when the Flask process restarts. Bound parameter values and inline SQL literals are redacted; no additional database table or schema migration is required.
+
 
 ## Single-location setup (VIT Pune, Bibwewadi)
 
