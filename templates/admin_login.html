@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ParkWise | Administrator Sign in</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="{{ url_for('static',filename='style.css',v='parkwise-refined-20261219-r3') }}">
+</head>
+<body class="auth-body">
+<main class="auth-shell">
+
+<div class="auth-brand"><span class="logo-mark"><i class="fa-solid fa-shield-halved"></i></span><span>Park<span class="text-amber">Wise</span></span></div>
+<div class="auth-card">
+<div class="auth-eyebrow">RESTRICTED ACCESS</div><h1>Administrator sign in</h1>
+<p>Sign in with an administrator account to view the ParkWise database.</p>
+{% if error %}<div class="auth-error">{{ error }}</div>{% endif %}
+<form method="post">
+<label>Administrator email<input name="email" type="email" required autocomplete="username" placeholder="admin@example.com"></label>
+<label>Password<input name="password" type="password" required autocomplete="current-password" placeholder="Administrator password"></label>
+<button class="auth-submit" type="submit">Admin sign in <i class="fa-solid fa-arrow-right"></i></button>
+</form>
+<div class="auth-switch"><a href="{{ url_for('login_page') }}">Return to user sign in</a></div>
+<div class="auth-note"><i class="fa-solid fa-lock"></i> Only accounts assigned the admin role can enter.</div>
+</div>
+<div class="auth-footer">ParkWise Administrator Console</div>
+</main>
+
+</body></html>

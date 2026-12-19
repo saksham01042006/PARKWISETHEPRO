@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ParkWise | Admin Database</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="{{ url_for('static',filename='style.css',v='parkwise-vitone-20261219-r8') }}">
+</head>
+<body class="admin-console">
+<header class="admin-topbar">
+  <a class="admin-brand" href="{{ url_for('admin_dashboard') }}"><span class="logo-mark"><i class="fa-solid fa-square-parking"></i></span> Park<span class="text-amber">Wise</span> <small>ADMIN</small></a>
+  <div class="admin-top-actions">
+    <span class="admin-welcome">Hi, {{ current_user }}</span>
+    
+    <form action="{{ url_for('logout') }}" method="post"><button class="sound-toggle icon-only-control" type="submit" title="Sign out" aria-label="Sign out"><i class="fa-solid fa-right-from-bracket"></i></button></form>
+  </div>
+</header>
+<main class="admin-main">
+  <div class="admin-heading"><div><div class="admin-eyebrow"><i class="fa-solid fa-database"></i> ADMINISTRATOR CONSOLE</div><h1>Database overview</h1><p>Read-only access to the records stored in your ParkWise MySQL database.</p></div><span class="admin-readonly"><i class="fa-solid fa-square-parking" aria-hidden="true"></i> Read only</span></div>
+  <section class="admin-summary">
+    <article><span>Database tables</span><strong>9</strong></article>
+    <article><span>Access level</span><strong>Administrator</strong></article>
+    <article><span>Data access</span><strong>All records</strong></article>
+  </section>
+  <section class="admin-browser">
+    <aside class="admin-table-list"><h2>Database tables</h2>
+      <button class="admin-table-button active" data-table="users"><i class="fa-solid fa-users"></i> Users</button>
+      <button class="admin-table-button" data-table="vehicles"><i class="fa-solid fa-car"></i> Vehicles</button>
+      <button class="admin-table-button" data-table="parking_lots"><i class="fa-solid fa-square-parking"></i> Parking lots</button>
+      <button class="admin-table-button" data-table="zones"><i class="fa-solid fa-layer-group"></i> Zones</button>
+      <button class="admin-table-button" data-table="parking_slots"><i class="fa-solid fa-border-all"></i> Parking slots</button>
+      <button class="admin-table-button" data-table="amenities"><i class="fa-solid fa-list"></i> Amenities</button>
+      <button class="admin-table-button" data-table="slot_amenities"><i class="fa-solid fa-link"></i> Slot amenities</button>
+      <button class="admin-table-button" data-table="bookings"><i class="fa-solid fa-ticket"></i> Bookings</button>
+      <button class="admin-table-button" data-table="payments"><i class="fa-solid fa-credit-card"></i> Payments</button>
+    </aside>
+    <section class="admin-data-panel">
+      <div class="admin-data-heading"><div><h2 id="tableTitle">Users</h2><p id="tableCount">Loading records…</p></div><button id="refreshAdminTable" class="admin-refresh"><i class="fa-solid fa-rotate"></i> Refresh</button></div>
+      <div id="adminTableMessage" class="admin-table-message">Loading database records…</div>
+      <div class="admin-table-scroll"><table class="admin-data-table"><thead id="adminTableHead"></thead><tbody id="adminTableBody"></tbody></table></div>
+    </section>
+  </section>
+  <p class="admin-security-note"><i class="fa-solid fa-shield-halved"></i> Password hashes are intentionally excluded. This console is read-only and does not expose database credentials.</p>
+</main>
+<script>
+(() => {
+ const buttons=[...document.querySelectorAll('.admin-table-button')];
+ const title=document.getElementById('tableTitle'),count=document.getElementById('tableCount');
+ const msg=document.getElementById('adminTableMessage'),head=document.getElementById('adminTableHead'),body=document.getElementById('adminTableBody');
+ let current='users';
+ const pretty=s=>s.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
+ const safe=v=>String(v===null||v===undefined?'—':v);
+ async function loadTable(name){
+   current=name;buttons.forEach(b=>b.classList.toggle('active',b.dataset.table===name));
+   title.textContent=pretty(name);count.textContent='Loading…';msg.hidden=false;msg.textContent='Loading database records…';head.innerHTML='';body.innerHTML='';
+   try{
+     const response=await fetch('/api/admin/tables/'+encodeURIComponent(name),{credentials:'same-origin'});
+     const data=await response.json();if(!response.ok||!data.success)throw new Error(data.message||'Unable to load table.');
+     count.textContent=data.count+' record(s)';msg.hidden=true;
+     if(!data.rows.length){msg.hidden=false;msg.textContent='No records in this table.';return;}
+     const cols=Object.keys(data.rows[0]);
+     const tr=document.createElement('tr');cols.forEach(c=>{const th=document.createElement('th');th.textContent=pretty(c);tr.appendChild(th);});head.appendChild(tr);
+     data.rows.forEach(row=>{const r=document.createElement('tr');cols.forEach(c=>{const td=document.createElement('td');td.textContent=safe(row[c]);r.appendChild(td);});body.appendChild(r);});
+   }catch(err){count.textContent='';msg.hidden=false;msg.textContent=err.message;}
+ }
+ buttons.forEach(b=>b.addEventListener('click',()=>loadTable(b.dataset.table)));
+ document.getElementById('refreshAdminTable').addEventListener('click',()=>loadTable(current));
+ loadTable(current);
+})();
+</script>
+</body></html>

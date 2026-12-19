@@ -154,30 +154,33 @@ INSERT INTO vehicles (user_id, vehicle_number, vehicle_type, vehicle_model) VALU
 (2, 'MH12EF9012', 'car',  'Hyundai i20');
 
 INSERT INTO parking_lots (lot_name, location, opening_time, closing_time) VALUES
-('VIT Parking',  'Bibwewadi, Pune', '06:00:00', '23:00:00'),   -- lot_id 1
-('City Parking', 'Swargate, Pune',  '07:00:00', '22:00:00');   -- lot_id 2
+('VIT Parking', 'VIT Pune, Bibwewadi, Pune', '06:00:00', '23:00:00'); -- lot_id 1
 
 INSERT INTO zones (lot_id, zone_name) VALUES
 (1, 'Zone A (Ground Floor)'),   -- zone_id 1
 (1, 'Zone B (Bike Deck)'),      -- zone_id 2
-(2, 'Zone C (Express P1)'),     -- zone_id 3
-(2, 'Zone D (Bike Bay)');       -- zone_id 4
+(1, 'Zone C (EV Charging Bay)'),-- zone_id 3
+(1, 'Zone D (Bike Bay)');       -- zone_id 4
 
--- Four standard car bays, four bike bays, and four EV charging bays.
--- slot_id is assigned 1..12 in this order.
+-- 16 bays at VIT Bibwewadi: exactly four slots in each of Zones A-D.
+-- The original A1-A4, B1-B4 and C1-C4 IDs remain first for seed-booking compatibility.
 INSERT INTO parking_slots (zone_id, slot_number, slot_type, is_ev, price_per_hour) VALUES
-(1, 'A1', 'car',  FALSE, 30.00),   --  1
-(1, 'A2', 'car',  FALSE, 30.00),   --  2
-(1, 'A3', 'car',  FALSE, 30.00),   --  3
-(1, 'A4', 'car',  FALSE, 35.00),   --  4
-(2, 'B1', 'bike', FALSE, 15.00),   --  5
-(2, 'B2', 'bike', FALSE, 15.00),   --  6
-(2, 'B3', 'bike', FALSE, 15.00),   --  7
-(2, 'B4', 'bike', FALSE, 15.00),   --  8
-(3, 'C1', 'car',  TRUE,  55.00),   --  9, EV
-(3, 'C2', 'car',  TRUE,  55.00),   -- 10, EV
-(3, 'C3', 'car',  TRUE,  55.00),   -- 11, EV
-(3, 'C4', 'car',  TRUE,  55.00);   -- 12, EV
+(1, 'A1', 'car',  FALSE, 30.00),
+(1, 'A2', 'car',  FALSE, 30.00),
+(1, 'A3', 'car',  FALSE, 30.00),
+(1, 'A4', 'car',  FALSE, 35.00),
+(2, 'B1', 'bike', FALSE, 15.00),
+(2, 'B2', 'bike', FALSE, 15.00),
+(2, 'B3', 'bike', FALSE, 15.00),
+(2, 'B4', 'bike', FALSE, 15.00),
+(3, 'C1', 'car',  TRUE,  55.00),
+(3, 'C2', 'car',  TRUE,  55.00),
+(3, 'C3', 'car',  TRUE,  55.00),
+(3, 'C4', 'car',  TRUE,  55.00),
+(4, 'D1', 'bike', FALSE, 15.00),
+(4, 'D2', 'bike', FALSE, 15.00),
+(4, 'D3', 'bike', FALSE, 15.00),
+(4, 'D4', 'bike', FALSE, 15.00);
 
 INSERT INTO amenities (name) VALUES
 ('EV Fast Charger'),   -- 1

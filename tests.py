@@ -46,8 +46,8 @@ class ParkWiseRouteTests(unittest.TestCase):
         self.assertIn(b"ParkWise", response.data)
         self.assertNotIn(b"Sign in", response.data)
 
-    @patch("app.database.ping", return_value=True)
-    def test_health(self, _ping):
+    @patch("app.database.diagnose", return_value={"database": "parkwise", "schema_ok": True, "missing_columns": {}, "slot_count": 12, "lot_count": 2})
+    def test_health(self, _diagnose):
         response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.get_json()["success"])

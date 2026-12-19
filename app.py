@@ -20,16 +20,20 @@ import math
 from datetime import datetime, timedelta
 
 import mysql.connector
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, session, redirect, url_for
 from werkzeug.exceptions import HTTPException
+from werkzeug.security import generate_password_hash, check_password_hash
+from functools import wraps
 
 import database
 from database import BookingError
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "parkwise-local-dev-change-this-secret")
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("parkwise")
-DEMO_USER_ID = 1
+
 
 
 # --------------------------------------------------------------------------
@@ -59,10 +63,31 @@ def to_minutes(hours_value):
 
 
 def get_demo_user_id(data=None):
-    requested_id = data.get("user_id") if data else request.args.get("user_id")
-    if requested_id is not None and to_int(requested_id, "user_id") != DEMO_USER_ID:
-        raise BookingError("Booking not found", 404)
-    return DEMO_USER_ID
+    """Return the authenticated user's id; never trust a client-supplied id."""
+    user_id = session.get("user_id")
+    if not user_id:
+        raise BookingError("Please sign in to continue.", 401)
+    return int(user_id)
+
+
+def login_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not session.get("user_id"):
+            return fail("Please sign in to continue.", 401)
+        return fn(*args, **kwargs)
+    return wrapped
+
+
+def admin_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not session.get("user_id"):
+            return fail("Please sign in as an administrator.", 401)
+        if session.get("role") != "admin":
+            return fail("Administrator access is required.", 403)
+        return fn(*args, **kwargs)
+    return wrapped
 
 
 def parse_time(text):
@@ -104,19 +129,165 @@ def parse_start(data):
 # --------------------------------------------------------------------------
 @app.route("/")
 def index():
-    return render_template("index.html")
+    if not session.get("user_id"):
+        return redirect(url_for("login_page"))
+    return render_template("index.html", current_user=session.get("name"), user_role=session.get("role"))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login_page():
+    if session.get("user_id"):
+        return redirect(url_for("index"))
+    error = None
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        with database.read_cursor() as cur:
+            cur.execute("SELECT user_id, name, email, password_hash, role FROM users WHERE email=%s", (email,))
+            user = cur.fetchone()
+        if user and check_password_hash(user["password_hash"], password):
+            session.clear()
+            session.update(user_id=user["user_id"], name=user["name"], email=user["email"], role=user["role"])
+            return redirect(url_for("index"))
+        error = "Email or password is incorrect."
+    return render_template("auth.html", mode="login", error=error)
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login_page():
+    """Separate sign-in entry point; only accounts with role='admin' are accepted."""
+    if session.get("user_id") and session.get("role") == "admin":
+        return redirect(url_for("admin_dashboard"))
+    error = None
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        with database.read_cursor() as cur:
+            cur.execute(
+                "SELECT user_id, name, email, password_hash, role FROM users WHERE email=%s AND role='admin'",
+                (email,)
+            )
+            user = cur.fetchone()
+        if user and check_password_hash(user["password_hash"], password):
+            session.clear()
+            session.update(user_id=user["user_id"], name=user["name"],
+                           email=user["email"], role="admin")
+            return redirect(url_for("admin_dashboard"))
+        error = "Administrator email or password is incorrect."
+    return render_template("admin_login.html", error=error)
+
+
+@app.route("/admin")
+def admin_dashboard():
+    if not session.get("user_id"):
+        return redirect(url_for("admin_login_page"))
+    if session.get("role") != "admin":
+        return redirect(url_for("login_page"))
+    return render_template("admin.html", current_user=session.get("name"))
+
+
+@app.route("/api/admin/tables/<table_name>")
+@admin_required
+def admin_table_data(table_name):
+    """Read-only allowlisted table browser. Password hashes are never exposed."""
+    queries = {
+        "users": "SELECT user_id, name, email, phone, role FROM users ORDER BY user_id",
+        "vehicles": "SELECT vehicle_id, user_id, vehicle_number, vehicle_type, vehicle_model FROM vehicles ORDER BY vehicle_id",
+        "parking_lots": "SELECT lot_id, lot_name, location, TIME_FORMAT(opening_time, '%H:%i') AS opening_time, TIME_FORMAT(closing_time, '%H:%i') AS closing_time FROM parking_lots WHERE LOWER(lot_name)=LOWER('VIT Parking') ORDER BY lot_id",
+        "zones": "SELECT zone_id, lot_id, zone_name FROM zones ORDER BY zone_id",
+        "parking_slots": "SELECT slot_id, zone_id, slot_number, CASE WHEN is_ev=1 THEN 'ev' ELSE slot_type END AS slot_type, is_ev, is_active, price_per_hour FROM parking_slots ORDER BY slot_id",
+        "amenities": "SELECT amenity_id, name FROM amenities ORDER BY amenity_id",
+        "slot_amenities": "SELECT slot_id, amenity_id FROM slot_amenities ORDER BY slot_id, amenity_id",
+        "bookings": "SELECT booking_id, user_id, vehicle_id, slot_id, start_ts, end_ts, base_amount, gst_amount, total_amount, status, created_at FROM bookings ORDER BY booking_id DESC",
+        "booking_extensions": "SELECT extension_id, booking_id, extra_minutes, old_end_ts, new_end_ts, extra_amount, created_at FROM booking_extensions ORDER BY extension_id DESC",
+        "payments": "SELECT payment_id, booking_id, amount, payment_method, payment_status, payment_date FROM payments ORDER BY payment_id DESC",
+    }
+    if table_name not in queries:
+        return fail("Unknown database table.", 404)
+    with database.read_cursor() as cur:
+        cur.execute(queries[table_name])
+        rows = cur.fetchall()
+    return jsonify({"success": True, "table": table_name, "count": len(rows), "rows": rows})
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register_page():
+    if session.get("user_id"):
+        return redirect(url_for("index"))
+    error = None
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        phone = request.form.get("phone", "").strip()
+        password = request.form.get("password", "")
+        if not name or not email or not phone or len(password) < 8:
+            error = "Complete all fields. Password must contain at least 8 characters."
+        else:
+            try:
+                # Vehicle details are collected later, when the user confirms a booking.
+                with database.transaction() as cur:
+                    cur.execute("INSERT INTO users (name,email,phone,password_hash,role) VALUES (%s,%s,%s,%s,'user')",
+                                (name, email, phone, generate_password_hash(password)))
+                    new_id = cur.lastrowid
+                session.clear()
+                session.update(user_id=new_id, name=name, email=email, role="user")
+                return redirect(url_for("index"))
+            except mysql.connector.IntegrityError:
+                error = "That email address is already registered. Please sign in or use a different email."
+    return render_template("auth.html", mode="register", error=error)
+
+
+@app.route("/logout", methods=["POST", "GET"])
+def logout():
+    session.clear()
+    return redirect(url_for("login_page"))
+
+
+@app.route("/api/me")
+@login_required
+def current_user():
+    return jsonify({"success": True, "user": {"id": session["user_id"], "name": session["name"], "email": session["email"], "role": session["role"]}})
+
+
+@app.route("/api/history")
+@login_required
+def booking_history():
+    user_id = get_demo_user_id()
+    records = database.list_bookings(user_id, only_active=False)
+    return jsonify({"success": True, "total_bookings": len(records), "bookings": records})
+
+
+@app.route("/api/admin/overview")
+@admin_required
+def admin_overview():
+    with database.read_cursor() as cur:
+        cur.execute("""SELECT u.user_id, u.name, u.email, u.phone, u.role,
+                       COUNT(DISTINCT b.booking_id) AS total_bookings,
+                       COALESCE(SUM(CASE WHEN b.status='booked' THEN 1 ELSE 0 END),0) AS active_bookings
+                       FROM users u LEFT JOIN bookings b ON b.user_id=u.user_id
+                       GROUP BY u.user_id,u.name,u.email,u.phone,u.role ORDER BY u.user_id DESC""")
+        users = cur.fetchall()
+        cur.execute("SELECT COUNT(*) AS total_users FROM users")
+        total_users = cur.fetchone()["total_users"]
+        cur.execute("SELECT COUNT(*) AS total_bookings FROM bookings")
+        total_bookings = cur.fetchone()["total_bookings"]
+    return jsonify({"success": True, "total_users": total_users, "total_bookings": total_bookings, "users": users})
 
 
 @app.route("/api/health")
 def health():
-    database.ping()
-    return jsonify({"success": True, "database": "connected"})
+    # Include schema checks so an SQL/schema mismatch is visible immediately.
+    details = database.diagnose()
+    if not details.get("schema_ok"):
+        return jsonify({"success": False, "database": "connected", **details}), 503
+    return jsonify({"success": True, "database": "connected", **details})
 
 
 # --------------------------------------------------------------------------
 #  Slots
 # --------------------------------------------------------------------------
 @app.route("/api/slots", methods=["GET"])
+@login_required
 def get_slots():
     location = request.args.get("location", "all")
     vehicle_type = request.args.get("vehicle_type", "all")
@@ -144,6 +315,7 @@ def get_slots():
 #  Bookings
 # --------------------------------------------------------------------------
 @app.route("/api/book", methods=["POST"])
+@login_required
 def book_slot():
     data = request.get_json(silent=True) or {}
 
@@ -170,6 +342,7 @@ def book_slot():
 
 
 @app.route("/api/cancel", methods=["POST"])
+@login_required
 def cancel_booking():
     data = request.get_json(silent=True) or {}
     if not data.get("booking_id"):
@@ -183,6 +356,7 @@ def cancel_booking():
 
 
 @app.route("/api/extend", methods=["POST"])
+@login_required
 def extend_booking():
     data = request.get_json(silent=True) or {}
     if not data.get("booking_id"):
@@ -207,6 +381,7 @@ def extend_booking():
 
 
 @app.route("/api/bookings", methods=["GET"])
+@login_required
 def my_bookings():
     user_id = get_demo_user_id()
     status = request.args.get("status", "all").lower()
@@ -221,6 +396,7 @@ def my_bookings():
 #  Dashboard
 # --------------------------------------------------------------------------
 @app.route("/api/stats", methods=["GET"])
+@login_required
 def stats():
     return jsonify({"success": True, **database.get_stats()})
 
@@ -250,9 +426,11 @@ def handle_db_error(err):
             "DB_HOST / DB_USER / DB_PASSWORD / DB_NAME settings are correct.",
             503,
         )
-    if app.config.get("DEBUG") or os.environ.get("FLASK_DEBUG") == "1":
+    # This is a local classroom project. Give useful SQL diagnostics in local
+    # development; production deployments should keep detailed errors private.
+    if app.config.get("DEBUG") or os.environ.get("FLASK_DEBUG") == "1" or os.environ.get("PARKWISE_SHOW_DB_ERRORS") == "1":
         return fail(f"Database error: {getattr(err, 'msg', str(err))}", 500)
-    return fail("A database error occurred.", 500)
+    return fail("A database error occurred. Check the Flask terminal for the SQL traceback.", 500)
 
 
 @app.errorhandler(Exception)

@@ -41,8 +41,15 @@ parkwise/
    python -m pip install -r requirements.txt
    ```
 
-4. Copy `.env.example` to `.env` and set `DB_PASSWORD` to your actual local MySQL password. Do not commit `.env`.
-5. Import the schema:
+4. Create the local environment file and enter your actual MySQL root password:
+
+   ```powershell
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+
+   Set `DB_PASSWORD` to the password you use for `mysql -u root -p`. Do not share or commit `.env`.
+5. Import the schema only if you need a fresh database:
 
    ```powershell
    mysql -u root -p < database.sql
@@ -58,9 +65,9 @@ parkwise/
    python app.py
    ```
 
-7. Open `http://127.0.0.1:5000/api/health`. Expected response: `{"success": true, "database": "connected"}`. Then open `http://127.0.0.1:5000`.
+7. Open `http://127.0.0.1:5000/api/health`. It checks both the MySQL connection and the required schema columns. Then open `http://127.0.0.1:5000`.
 
-For an existing legacy six-table database, back it up and run `python migrate.py` before starting Flask. The migration adds EV/active flags, keeps booking history, and retires the legacy City Parking bike bays C4/C5 from slot search.
+**Important:** this version of `database.py` is written for the schema in the included `database.sql` file (`start_ts`/`end_ts`, slots linked through `zones`, and prices stored on `parking_slots`). Do not run `migrate.sql` or `migrate.py` on this fresh schema; those are for an older database layout. The included `database.sql` drops and recreates `parkwise`, so back up data before importing it again.
 
 ## Test routes without the browser
 
@@ -100,3 +107,22 @@ Payment methods are simulated; the application does not process real UPI, card o
 ## Docker / deployment note
 
 The included Dockerfile runs Flask through Gunicorn. A deployed instance also needs a reachable MySQL service and environment variables (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`). Do not deploy this version publicly without adding real authentication, authorization and a real payment-provider integration.
+
+## Personal accounts and administrator access
+
+- Open `/register` to create a personal account. Registration also saves the user's first vehicle.
+- Sign in at `/login`; booking, booking history and profile data are scoped to the signed-in user session.
+- The seeded administrator account is `admin@parkwise.com` with password `admin123` (change this password before using the project beyond a local demonstration).
+- Administrators see an **Admin** navigation item with registered-user and booking totals. The endpoint is protected by the `admin` role in the database.
+- Night mode is available from the top bar and is saved in the browser.
+- Main sections now navigate as separate views: Home, Live Lot Map, Find Slot, My Bookings, My History and (for admins) Admin.
+- Set a private `FLASK_SECRET_KEY` in `.env` before using accounts. Do not publish `.env` or real user data.
+
+
+## Single-location setup (VIT Pune, Bibwewadi)
+
+The booking portal now has one fixed parking location: **VIT Parking – VIT Pune, Bibwewadi**.
+The A and B zones and all EV charging bays (C1, C2, C3 and C4) are part of this location.
+
+- For a fresh setup, import `database.sql` as usual; it seeds only the VIT parking lot.
+- For an existing database, take a backup and run `consolidate_location.sql` against the `parkwise` database. This moves the existing zones under VIT Parking and preserves slot IDs and booking history.

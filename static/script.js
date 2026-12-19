@@ -321,7 +321,7 @@ function isBookingFinished(booking) {
 function normalizeSlot(s) {
     const id = String(s.slot_number ?? s.id ?? s.slot_id ?? '');
     const amenities = Array.isArray(s.amenities) ? s.amenities : [];
-    const zoneName = s.zone || (id.startsWith('A') ? 'Zone A' : (id.startsWith('B') ? 'Zone B' : (id.startsWith('C') ? 'Zone C' : 'General')));
+    const zoneName = s.zone || (id.startsWith('A') ? 'Zone A' : (id.startsWith('B') ? 'Zone B' : (id.startsWith('C') ? 'Zone C' : (id.startsWith('D') ? 'Zone D' : 'General'))));
     const status = s.status ?? (s.available === false ? 'occupied' : 'available');
     return {
         id,
@@ -342,11 +342,13 @@ function normalizeSlot(s) {
 async function fetchSlots(q) {
     const params = new URLSearchParams({
         location: q.location,
-        vehicle_type: q.type,
+        // Fetch the complete inventory so the live map always includes Zones A-D.
+        // Find Slot cards are filtered by vehicle type in renderSlotCards().
+        vehicle_type: 'all',
         booking_date: q.date,
         start_time: q.time,
         duration_hours: String(currentDurationHours),
-        zone: activeZoneFilter
+        zone: 'all'
     });
     const res = await fetch(`${API.slots}?${params}`, { cache: 'no-store' });
     const data = await res.json();
@@ -390,7 +392,7 @@ function renderVisualMap(slots) {
         const unavailable = !s.available;
         const isSelected = selectedSlot && selectedSlot.id === s.id && selectedSlot.location === s.location;
         const statusClass = isSelected ? 'selected' : (unavailable ? s.status : 'available');
-        const vehicleIcon = s.type === 'bike' ? 'fa-motorcycle' : 'fa-car-side';
+        const vehicleIcon = s.isEv ? 'fa-charging-station' : (s.type === 'bike' ? 'fa-motorcycle' : 'fa-car-side');
 
         return `
             <div class="map-bay-slot ${statusClass}" 
@@ -422,6 +424,11 @@ function renderSlotCards(list) {
             s.zone.toLowerCase().includes(activeZoneFilter.toLowerCase())
         );
     }
+
+    // The live map uses the full inventory; only Find Slot cards follow this selector.
+    // Show the complete live inventory in Find Slot as well as on the map.
+    // Each card carries its actual vehicle/EV type; selecting a card updates
+    // the booking vehicle type before the reservation flow continues.
 
     // Apply amenity filters
     if (activeAmenityFilter === 'ev') {
@@ -457,7 +464,7 @@ function renderSlotCards(list) {
         <article class="slot ${isSelected ? 'slot-selected' : ''}" data-id="${esc(s.id)}" data-location="${esc(s.location)}">
             <div class="slot-top">
                 <span class="plate">${esc(s.id)}</span>
-                <span class="chip">${vehicleLabel(s.type)}</span>
+                <span class="chip">${s.isEv ? '⚡ EV Charging' : vehicleLabel(s.type)}</span>
             </div>
 
             <div>
@@ -485,11 +492,14 @@ function renderSlotCards(list) {
 
 function selectSlot(slot) {
     selectedSlot = slot;
+    // Keep the reservation vehicle aligned with the chosen bay. This matters
+    // now that Find Slot displays the complete A-D inventory together.
+    if (els.vehicle) els.vehicle.value = slot.isEv ? 'ev' : slot.type;
     playSelectSound();
 
     // Populate configurator
     $('cfgSlotPlate').textContent = slot.id;
-    $('cfgSlotTitle').textContent = `Slot ${slot.id} - ${vehicleLabel(slot.type)}`;
+    $('cfgSlotTitle').textContent = `Slot ${slot.id} - ${slot.isEv ? 'EV Charging Bay' : vehicleLabel(slot.type)}`;
     $('cfgSlotLocation').innerHTML = `<i class="fa-solid fa-location-pin"></i> ${esc(slot.location)} • ${esc(slot.zone)}`;
     $('cfgSlotBadge').innerHTML = slot.isEv 
         ? '<i class="fa-solid fa-bolt text-amber"></i> EV Fast Charge Bay' 
@@ -732,6 +742,7 @@ function printOrDownloadTicket() {
 }
 
 function navigateToBookings() {
+    navigateView('bookings');
     if (activeTicketBooking && (activeTicketBooking.status === 'cancelled' || isBookingFinished(activeTicketBooking))) {
         activeBookingTab = 'all';
         document.querySelectorAll('.tab-btn').forEach(b => {
@@ -739,8 +750,7 @@ function navigateToBookings() {
         });
         renderBookings();
     }
-    const el = document.getElementById('bookings');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
+
 }
 
 
@@ -988,7 +998,131 @@ async function confirmExtendSession() {
    Event Listeners
    ========================================================== */
 
+function navigateView(view, options = {}) {
+    const allowed = ['home', 'map-section', 'parking', 'bookings', 'history', 'admin'];
+    if (!allowed.includes(view) || !document.getElementById(view)) view = 'home';
+
+    // The URL hash is the single source of truth for the visible page.
+    document.body.dataset.currentView = view;
+
+    allowed.forEach(id => {
+        const section = document.getElementById(id);
+        if (!section) return;
+        const isCurrent = id === view;
+        section.classList.toggle('page-hidden', !isCurrent);
+        section.classList.toggle('view-active', isCurrent);
+        section.setAttribute('aria-hidden', String(!isCurrent));
+    });
+
+    // Every nav item starts unselected. Exactly one matching item receives
+    // the active box, including Home only while Home is the current view.
+    const navLinks = [...document.querySelectorAll('.navbar .nav-links a.nav-link[data-view]')];
+    navLinks.forEach(link => {
+        const selected = link.dataset.view === view;
+        link.classList.toggle('active', selected);
+        link.dataset.selected = selected ? 'true' : 'false';
+        if (selected) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+    });
+
+    const footer = document.querySelector('body > footer');
+    if (footer) footer.classList.toggle('footer-visible', view === 'home');
+
+    const wantedHash = `#${view}`;
+    if (window.location.hash !== wantedHash) history.replaceState(null, '', wantedHash);
+
+    if ((view === 'map-section' || view === 'parking') && !options.skipRefresh) {
+        findParking().catch(err => showToast(err.message || 'Could not refresh parking slots.'));
+    }
+    if (view === 'bookings') refreshBookings().catch(err => showToast(err.message));
+    if (view === 'history') loadPersonalHistory();
+    if (view === 'admin') loadAdminOverview();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+async function loadPersonalHistory() {
+    const host = $('historyList');
+    try {
+        const response = await fetch('/api/history');
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || 'Unable to load history');
+        const rows = data.bookings || [];
+        $('historyTotal').textContent = data.total_bookings ?? rows.length;
+        $('historyCompleted').textContent = rows.filter(b => b.status === 'completed').length;
+        $('historyCancelled').textContent = rows.filter(b => b.status === 'cancelled').length;
+        host.innerHTML = rows.length ? rows.map(b => `<article class="history-row"><div><strong>Booking #${esc(b.booking_id || b.id)} · ${esc(b.lot_name || b.location || 'Parking lot')}</strong><small>${esc(b.start_ts || b.start || '')} · ${esc(b.vehicle_number || '')}</small></div><div><strong>${formatRupees(b.total_amount || 0)}</strong><small>${esc((b.status || 'booked').toUpperCase())}</small></div></article>`).join('') : '<p class="empty-state">You have not made any bookings yet.</p>';
+    } catch (error) { host.innerHTML = `<p class="empty-state">${esc(error.message)}</p>`; }
+}
+
+async function loadAdminOverview() {
+    const body = $('adminUserRows'); if (!body) return;
+    try {
+        const response = await fetch('/api/admin/overview'); const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || 'Could not load admin data');
+        $('adminUsers').textContent = data.total_users; $('adminBookings').textContent = data.total_bookings;
+        body.innerHTML = (data.users || []).map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.phone)}</td><td>${esc(u.role)}</td><td>${u.total_bookings}</td><td>${u.active_bookings}</td></tr>`).join('');
+    } catch (error) { body.innerHTML = `<tr><td colspan="6">${esc(error.message)}</td></tr>`; }
+}
+
+function initTheme() {
+    let saved = 'light';
+    try { saved = localStorage.getItem('parkwise.theme') || 'light'; } catch (_) {}
+    const buttons = Array.from(document.querySelectorAll('#themeToggle, [data-theme-toggle]'));
+
+    const applyTheme = dark => {
+        document.body.classList.toggle('dark-mode', dark);
+        document.documentElement.classList.toggle('dark-mode', dark);
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        buttons.forEach(btn => {
+            btn.innerHTML = dark
+                ? '<i class="fa-solid fa-sun" aria-hidden="true"></i>'
+                : '<i class="fa-solid fa-moon" aria-hidden="true"></i>';
+            btn.setAttribute('aria-pressed', String(dark));
+            btn.setAttribute('aria-label', dark ? 'Switch to day mode' : 'Switch to night mode');
+            btn.title = dark ? 'Switch to day mode' : 'Switch to night mode';
+        });
+    };
+
+    applyTheme(saved === 'dark');
+    buttons.forEach(btn => btn.addEventListener('click', () => {
+        const dark = !document.body.classList.contains('dark-mode');
+        try { localStorage.setItem('parkwise.theme', dark ? 'dark' : 'light'); } catch (_) {}
+        applyTheme(dark);
+    }));
+}
+
+function removeLegacyTipBanner() {
+    // Remove the old availability tip wherever it was inserted in a legacy template.
+    document.querySelectorAll('.top-bar-tip, .tip-banner, .availability-tip, [data-tip-banner]').forEach(node => node.remove());
+    document.querySelectorAll('body *').forEach(node => {
+        if (node.children.length !== 0 || !/Tip:\s*Use Check Slots to query database availability/i.test((node.textContent || '').trim())) return;
+        let banner = node;
+        let parent = node.parentElement;
+        while (parent && parent !== document.body) {
+            const text = (parent.textContent || '').trim();
+            if (/^⚡?\s*Tip:\s*Use Check Slots to query database availability for your selected time\.?$/i.test(text)) banner = parent;
+            else break;
+            parent = parent.parentElement;
+        }
+        banner.remove();
+    });
+}
+
 function initEventListeners() {
+    document.addEventListener('click', event => {
+        const link = event.target.closest('a[data-view]');
+        if (!link) return;
+        const requestedView = link.dataset.view;
+        if (!document.getElementById(requestedView)) return;
+        event.preventDefault();
+        navigateView(requestedView);
+    });
+    const syncNavigationFromUrl = () => {
+        const requestedView = (window.location.hash || '#home').slice(1);
+        navigateView(document.getElementById(requestedView) ? requestedView : 'home');
+    };
+    window.addEventListener('hashchange', syncNavigationFromUrl);
+    window.addEventListener('popstate', syncNavigationFromUrl);
     // Sound Toggle
     if (els.soundToggleBtn) {
         els.soundToggleBtn.addEventListener('click', toggleSound);
@@ -1022,7 +1156,36 @@ function initEventListeners() {
                 return;
             }
             const slot = allSlots.find(s => s.id === bay.dataset.id && s.location === bay.dataset.location);
-            if (slot) selectSlot(slot);
+            if (slot) {
+                // Carry the selected map bay into the Find Slot booking configurator.
+                if (els.location) els.location.value = slot.location;
+                if (els.vehicle) els.vehicle.value = slot.isEv ? 'ev' : slot.type;
+                const chosenSlotId = slot.slot_id;
+                navigateView('parking', { skipRefresh: true });
+                findParking().then(() => {
+                    const refreshedSlot = allSlots.find(s => Number(s.slot_id) === Number(chosenSlotId));
+                    if (refreshedSlot) {
+                        selectSlot(refreshedSlot);
+                    } else {
+                        showToast('That slot is no longer available. Please choose another slot.');
+                    }
+                }).catch(err => showToast(err.message || 'Could not load the selected parking slot.'));
+            }
+        });
+    }
+
+    // Campus changes must clear the previous campus's zone selection.
+    if (els.location) {
+        els.location.addEventListener('change', () => {
+            activeZoneFilter = 'all';
+            document.querySelectorAll('.zone-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.zone === 'all');
+            });
+            if (selectedSlot) {
+                selectedSlot = null;
+                if (els.configurator) els.configurator.classList.remove('active');
+            }
+            findParking();
         });
     }
 
@@ -1164,6 +1327,9 @@ function initEventListeners() {
    ========================================================== */
 
 (function init() {
+    document.body.classList.add('workspace-view');
+    removeLegacyTipBanner();
+    initTheme();
     updateSoundUI();
 
     const start = new Date();
@@ -1174,6 +1340,7 @@ function initEventListeners() {
     els.time.value = `${pad(start.getHours())}:${pad(start.getMinutes())}`;
 
     initEventListeners();
+    navigateView((window.location.hash || '#home').slice(1));
     updateNavBadge();
     updateDatabaseStatus();
     updateDashboardStats();

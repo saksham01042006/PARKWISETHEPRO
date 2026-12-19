@@ -15,7 +15,7 @@
     <!-- Canvas Confetti for booking celebration -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
 
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='parkwise-vitone-20261219-r8') }}">
 </head>
 
 <body>
@@ -24,11 +24,15 @@
     <div class="top-bar">
         <div class="top-bar-inner">
             <span class="live-pulse-badge"><span class="pulse-dot"></span> PARKWISE BOOKING PORTAL</span>
-            <span class="top-bar-tip"><i class="fa-solid fa-bolt text-amber"></i> Tip: Use Check Slots to query database availability for your selected time.</span>
+            
             <div class="top-bar-actions">
-                <button id="soundToggleBtn" class="sound-toggle" title="Toggle Sound FX">
-                    <i class="fa-solid fa-volume-high" id="soundIcon"></i>
-                    <span id="soundText">Sound On</span>
+                <span class="welcome-user">Hi, {{ current_user }}</span>
+                <form action="{{ url_for('logout') }}" method="post" class="logout-form"><button class="sound-toggle icon-only-control" type="submit" title="Sign out" aria-label="Sign out"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i></button></form>
+                <button id="soundToggleBtn" class="sound-toggle icon-only-control" type="button" title="Toggle sound" aria-label="Toggle sound">
+                    <i class="fa-solid fa-volume-high" id="soundIcon" aria-hidden="true"></i>
+                </button>
+                <button id="themeToggle" class="nav-theme-toggle icon-only-control" type="button" title="Switch to night mode" aria-label="Switch to night mode" aria-pressed="false">
+                    <i class="fa-solid fa-moon" aria-hidden="true"></i>
                 </button>
             </div>
         </div>
@@ -36,24 +40,27 @@
 
     <!-- Navigation -->
     <nav class="navbar">
-        <a href="#home" class="logo">
+        <a href="#home" data-view="home" class="logo">
             <span class="logo-mark"><i class="fa-solid fa-square-parking"></i></span>
             Park<span class="text-amber">Wise</span>
         </a>
 
         <div class="nav-links">
-            <a href="#home" class="nav-link active"><i class="fa-solid fa-house"></i> Home</a>
-            <a href="#map-section" class="nav-link"><i class="fa-solid fa-map-location-dot"></i> Live Lot Map</a>
-            <a href="#parking" class="nav-link"><i class="fa-solid fa-magnifying-glass"></i> Find Slot</a>
-            <a href="#bookings" class="nav-link nav-bookings-btn">
+            {% if user_role == 'admin' %}<a href="{{ url_for('admin_dashboard') }}" class="nav-link"><i class="fa-solid fa-shield-halved"></i> Admin</a>{% endif %}
+            <a href="#home" data-view="home" class="nav-link"><i class="fa-solid fa-house"></i> Home</a>
+            <a href="#map-section" data-view="map-section" class="nav-link"><i class="fa-solid fa-map-location-dot"></i> Live Lot Map</a>
+            <a href="#parking" data-view="parking" class="nav-link"><i class="fa-solid fa-magnifying-glass"></i> Find Slot</a>
+            <a href="#bookings" data-view="bookings" class="nav-link nav-bookings-btn">
                 <i class="fa-solid fa-ticket"></i> My Bookings
                 <span id="navBookingBadge" class="nav-badge" style="display: none;">0</span>
             </a>
+            <a href="#history" data-view="history" class="nav-link"><i class="fa-solid fa-clock-rotate-left"></i> My History</a>
+            {% if user_role == 'admin' %}<a href="#admin" data-view="admin" class="nav-link"><i class="fa-solid fa-shield-halved"></i> Admin</a>{% endif %}
         </div>
     </nav>
 
     <!-- Hero Section with Interactive Playground -->
-    <section class="hero" id="home">
+    <section class="hero view-active" id="home">
         <div class="hero-bg-glow"></div>
         <div class="hero-content">
             <div class="hero-tagline">
@@ -70,10 +77,10 @@
             </p>
 
             <div class="hero-actions">
-                <a href="#map-section" class="hero-button primary-btn">
+                <a href="#map-section" data-view="map-section" class="hero-button primary-btn">
                     <i class="fa-solid fa-compass"></i> Open Interactive Map
                 </a>
-                <a href="#parking" class="hero-button secondary-btn">
+                <a href="#parking" data-view="parking" class="hero-button secondary-btn">
                     <i class="fa-solid fa-calendar-check"></i> Quick Reserve
                 </a>
             </div>
@@ -114,8 +121,8 @@
         <!-- Interactive Hero Lot Playground -->
         <div class="hero-lot-wrapper">
             <div class="hero-lot-header">
-                <span><i class="fa-solid fa-hand-pointer"></i> Interactive Demo Lot — Click any empty bay to park!</span>
-                <span class="badge-mini">Visual Demo</span>
+                <span><i class="fa-solid fa-hand-pointer"></i> Live Demo Parking Lot</span>
+                <span class="badge-mini"><i class="fa-solid fa-circle-play"></i> Try the demo</span>
             </div>
             <div class="lot" id="heroInteractiveLot" aria-label="Interactive demo lot">
                 <!-- Bays injected or hydrated via script for interactivity -->
@@ -132,12 +139,17 @@
                 <div class="bay occupied" data-bay="11"><span class="car car--sky"></span><span class="bay-num">EV 3</span></div>
                 <div class="bay empty" data-bay="12" title="Click to park here!"><span class="bay-p">P</span><span class="bay-num">EV 4</span></div>
             </div>
+            <div class="demo-lot-legend">
+                <span><i class="legend-swatch available"></i> Available</span>
+                <span><i class="legend-swatch occupied"></i> Occupied</span>
+                <span class="demo-lot-hint">Select an available bay to see the demo interaction.</span>
+            </div>
         </div>
     </section>
 
 
     <!-- Live Interactive 2D Parking Lot Map Section -->
-    <section class="lot-map-section" id="map-section">
+    <section class="lot-map-section page-hidden" id="map-section">
         <div class="section-title">
             <div class="section-tag"><i class="fa-solid fa-layer-group"></i> 2D Spatial Overview</div>
             <h2>Live Interactive Parking Map</h2>
@@ -150,7 +162,8 @@
                 <button class="zone-btn active" data-zone="all"><i class="fa-solid fa-border-all"></i> All Zones</button>
                 <button class="zone-btn" data-zone="Zone A"><i class="fa-solid fa-car-side"></i> Zone A (Ground)</button>
                 <button class="zone-btn" data-zone="Zone B"><i class="fa-solid fa-motorcycle"></i> Zone B (Bike Deck)</button>
-                <button class="zone-btn" data-zone="Zone C"><i class="fa-solid fa-bolt"></i> Zone C (EV Express)</button>
+                <button class="zone-btn" data-zone="Zone C"><i class="fa-solid fa-bolt"></i> Zone C (EV Charging)</button>
+                <button class="zone-btn" data-zone="Zone D"><i class="fa-solid fa-motorcycle"></i> Zone D (Bike Bay)</button>
             </div>
 
             <!-- Map Legend -->
@@ -194,7 +207,7 @@
 
 
     <!-- Parking Search & Live Duration Calculator Section -->
-    <section class="parking-section" id="parking">
+    <section class="parking-section page-hidden" id="parking">
         <div class="section-title">
             <div class="section-tag"><i class="fa-solid fa-sliders"></i> Smart Booking Engine</div>
             <h2>Find & Customize Your Slot</h2>
@@ -203,12 +216,12 @@
 
         <div class="search-card">
             <div class="form-group">
-                <label for="location"><i class="fa-solid fa-location-dot"></i> Location</label>
-                <select id="location">
-                    <option value="all" selected>All locations (VIT & City)</option>
-                    <option value="VIT Parking">VIT Parking (Bibwewadi)</option>
-                    <option value="City Parking">City Parking (Swargate)</option>
-                </select>
+                <label><i class="fa-solid fa-location-dot"></i> Parking Location</label>
+                <div class="fixed-location" aria-label="VIT Pune, Bibwewadi">
+                    <i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                    <span>VIT Pune, Bibwewadi</span>
+                </div>
+                <input type="hidden" id="location" value="VIT Parking">
             </div>
 
             <div class="form-group">
@@ -232,7 +245,7 @@
             </div>
 
             <button class="search-button" id="searchSubmitBtn" onclick="findParking()">
-                <i class="fa-solid fa-magnifying-glass"></i> Check Slots
+                <i class="fa-solid fa-magnifying-glass"></i> Find Available Slots
             </button>
         </div>
 
@@ -345,7 +358,7 @@
 
 
     <!-- My Bookings Section with Live Timers & Extension -->
-    <section class="bookings-section" id="bookings">
+    <section class="bookings-section page-hidden" id="bookings">
         <div class="section-title">
             <div class="section-tag"><i class="fa-solid fa-clock-rotate-left"></i> Real-time Dashboard</div>
             <h2>My Reservations</h2>
@@ -582,6 +595,20 @@
     </div>
 
 
+    <section class="dashboard-page page-hidden" id="history">
+        <div class="section-title"><div class="section-tag"><i class="fa-solid fa-clock-rotate-left"></i> Personal activity</div><h2>My Booking History</h2><p>Your complete reservation record and booking summary.</p></div>
+        <div class="history-summary-grid"><article class="history-stat"><span>Total bookings</span><strong id="historyTotal">0</strong></article><article class="history-stat"><span>Completed</span><strong id="historyCompleted">0</strong></article><article class="history-stat"><span>Cancelled</span><strong id="historyCancelled">0</strong></article></div>
+        <div id="historyList" class="history-list"><p class="empty-state">Loading your history…</p></div>
+    </section>
+
+    {% if user_role == 'admin' %}
+    <section class="dashboard-page page-hidden" id="admin">
+        <div class="section-title"><div class="section-tag"><i class="fa-solid fa-shield-halved"></i> Control centre</div><h2>Administrator Dashboard</h2><p>Overview of registered users and parking activity.</p></div>
+        <div class="history-summary-grid"><article class="history-stat"><span>Registered users</span><strong id="adminUsers">—</strong></article><article class="history-stat"><span>Total bookings</span><strong id="adminBookings">—</strong></article></div>
+        <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>User</th><th>Email</th><th>Phone</th><th>Role</th><th>Bookings</th><th>Active</th></tr></thead><tbody id="adminUserRows"><tr><td colspan="6">Loading users…</td></tr></tbody></table></div>
+    </section>
+    {% endif %}
+
     <!-- Footer -->
     <footer>
         <div class="footer-inner">
@@ -590,22 +617,14 @@
                     <span class="logo-mark">P</span>
                     Park<span class="text-amber">Wise</span>
                 </div>
-                <p>Interactive Smart Parking Management System — Real-time booking, 2D Lot Navigation & Contactless QR Access.</p>
+                <p>Interactive Smart Parking Management System</p>
             </div>
 
-            <div class="footer-bottom">
-                <p class="copyright">
-                    © 2026 ParkWise Inc. Designed for effortless city & campus parking.
-                </p>
-                <div class="footer-badges">
-                    <span class="footer-badge"><i class="fa-solid fa-graduation-cap"></i> DBMS Course Project</span>
-                    <span class="footer-badge"><i class="fa-solid fa-bolt"></i> Real-time Sync</span>
-                </div>
-            </div>
+
         </div>
     </footer>
 
     <!-- Frontend Script -->
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="{{ url_for('static', filename='script.js', v='parkwise-vitone-20261219-r8') }}"></script>
 </body>
 </html>
